@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knob dashboard</title>
+<style>
+:root {
+  --bg: #111418; --panel: #1a1f25; --line: #2b323b; --text: #e6e9ed; --dim: #8b949e;
+  --blue: #4c9aff; --orange: #ffa94d; --green: #51cf66; --red: #ff6b6b; --purple: #b197fc; --yellow: #ffd43b;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 -apple-system, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+header { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+header h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
+.pill { padding: 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pill.ok { border-color: #2f6f3e; color: var(--green); }
+.pill.bad { border-color: #7a2e2e; color: var(--red); }
+.pill.warn { border-color: #7a6a2e; color: var(--yellow); }
+.spacer { flex: 1; }
+button { background: #252c35; color: var(--text); border: 1px solid #36404c; border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+button:hover { background: #2e3742; }
+button.active { background: #1f4b8a; border-color: var(--blue); }
+button.danger { background: #6b1f1f; border-color: #a33; }
+#stop { background: #c92a2a; border-color: #ff6b6b; font-weight: 700; padding: 6px 22px; font-size: 14px; }
+#stop:hover { background: #e03131; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) 330px; gap: 10px; padding: 10px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+.panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 0 0 6px; font-weight: 600; }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.col > .panel { flex: none; }
+.col > .fill { flex: 1 1 0; min-height: 90px; display: flex; flex-direction: column; }
+.fill > .scroll { flex: 1; min-height: 0; overflow: auto; }
+.side-settings { flex: 0 1 auto !important; min-height: 160px; overflow: auto; }
+#dial { width: 100%; max-width: 250px; margin: 0 auto; aspect-ratio: 1; display: block; cursor: crosshair; }
+.readouts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 8px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.readouts div span { color: var(--dim); display: block; font-size: 11px; }
+.readouts b { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+input[type=number], input[type=text], textarea { background: #0f1317; color: var(--text); border: 1px solid #36404c; border-radius: 5px; padding: 3px 7px; font: inherit; width: 90px; }
+textarea { width: 100%; height: 30px; resize: vertical; }
+input[type=range] { flex: 1; min-width: 140px; }
+.hint { color: var(--dim); font-size: 12px; }
+.panel p.hint { margin: 4px 0; }
+.ctl { display: none; }
+.ctl.show { display: block; }
+.params { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; align-items: center; }
+.params label { color: var(--dim); }
+.params label small { color: #5d6670; }
+.params input { width: 96px; }
+.params input.dirty { border-color: var(--orange); }
+.params h3 { grid-column: 1 / -1; margin: 7px 0 1px; font-size: 11px; color: var(--blue); text-transform: uppercase; letter-spacing: .05em; }
+.charts { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
+.chart { display: flex; flex-direction: column; min-height: 0; }
+.chart .cwrap { flex: 1; min-height: 60px; position: relative; }
+.chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.chart h2 { display: flex; gap: 12px; align-items: baseline; margin-bottom: 2px; }
+.legend { display: flex; gap: 10px; font-size: 11px; color: var(--dim); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.legend i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }
+#log { overflow-y: auto; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+#log .error { color: var(--red); } #log .warn { color: var(--yellow); } #log .foc { color: var(--purple); } #log .local { color: var(--dim); }
+#raw { font: 11px ui-monospace, Menlo, monospace; display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 0 8px; align-content: start; }
+#raw span:nth-child(odd) { color: var(--dim); }
+.params .hide { display: none; }
+.banner { display: flex; gap: 8px; align-items: center; margin-top: 6px; padding: 5px 9px; border-radius: 6px; background: #3a2f12; border: 1px solid #7a6a2e; color: var(--yellow); }
+.banner[hidden] { display: none; }
+.preset-row { display: flex; gap: 6px; margin: 4px 0 2px; }
+.preset-row select { flex: 1; min-width: 0; background: #0f1317; color: var(--text); border: 1px solid #36404c; border-radius: 5px; padding: 5px; font: inherit; }
+.side-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.side-title b { font-size: 14px; }
+.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+@media (max-width: 1180px), (max-height: 640px) {
+  body { overflow: auto; height: auto; }
+  main { grid-template-columns: 1fr 1fr; }
+  .col > .fill, .side-settings { flex: none !important; }
+  .fill > .scroll { max-height: 260px; }
+  .charts { flex: none; grid-template-rows: none; }
+  .chart .cwrap { flex: none; height: 170px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Knob dashboard</h1>
+  <span class="pill" id="p-conn">server…</span>
+  <span class="pill" id="p-mode">mode –</span>
+  <span class="pill" id="p-fault">fault –</span>
+  <button id="b-clear" title="Clear a latched fault">Clear fault</button>
+  <span class="pill" id="p-cal">uncalibrated</span>
+  <span class="pill" id="p-vbus">VBUS –</span>
+  <span class="pill" id="p-temp">– °C</span>
+  <span class="pill" id="p-tier">USB –</span>
+  <span class="pill" id="p-loop">– kHz</span>
+  <span class="pill" id="p-enc">sensor –</span>
+  <span class="spacer"></span>
+  <button id="b-rec">● Record CSV</button>
+  <button id="stop" title="Motor off (Esc or Space)">STOP</button>
+</header>
+
+<main>
+  <!-- left: dial -->
+  <div class="col">
+    <div class="panel">
+      <h2>Knob</h2>
+      <canvas id="dial" width="700" height="700"></canvas>
+      <div class="readouts">
+        <div><span>Angle</span><b id="r-angle">–</b></div>
+        <div><span>Turns</span><b id="r-turns">–</b></div>
+        <div><span>Velocity</span><b id="r-vel">–</b></div>
+        <div><span>Speed</span><b id="r-rpm">–</b></div>
+        <div><span>Current (est.)</span><b id="r-iq">–</b></div>
+        <div><span>Voltage q</span><b id="r-uq">–</b></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Calibration &amp; zero</h2>
+      <div id="cal-status" class="hint">Not calibrated. Closed-loop modes need calibration first.</div>
+      <div class="row">
+        <button id="b-cal" title="Turns the knob about 45° each way">Calibrate</button>
+        <button id="b-loadcal">Use saved</button>
+        <button id="b-zero" title="Make the current position 0°">Zero here</button>
+      </div>
+      <div id="cal-saved" class="hint"></div>
+    </div>
+    <div class="panel fill"><h2>Raw telemetry</h2><div class="scroll"><div id="raw"></div></div></div>
+  </div>
+
+  <!-- middle: control -->
+  <div class="col">
+    <div class="panel">
+      <h2>Mode</h2>
+      <div class="modes">
+        <button data-mode="off">Off</button>
+        <button data-mode="torque">Torque</button>
+        <button data-mode="velocity">Velocity</button>
+        <button data-mode="position">Position</button>
+        <button data-mode="haptic">Haptic</button>
+      </div>
+      <p class="hint" id="mode-hint">Pick a mode. Off puts the driver to sleep.</p>
+      <div class="banner" id="mode-banner" hidden><span id="mode-banner-text"></span><span class="spacer"></span><button id="b-activate">Activate</button></div>
+    </div>
+
+    <div class="panel ctl" id="ctl-torque">
+      <h2>Torque target</h2>
+      <div class="row"><input type="range" id="tq-slider" min="-1" max="1" step="0.01" value="0">
+        <input type="number" id="tq-num" step="0.05" value="0"> A</div>
+      <div class="row"><button id="tq-zero">0 A</button><span class="hint">≈ <span id="tq-nm">0</span> mN·m (18.3 mN·m/A, design value)</span></div>
+    </div>
+
+    <div class="panel ctl" id="ctl-velocity">
+      <h2>Velocity target</h2>
+      <div class="row"><input type="range" id="v-slider" min="-20" max="20" step="0.1" value="0">
+        <input type="number" id="v-num" step="0.5" value="0"> rad/s</div>
+      <div class="row"><button id="v-zero">Stop (0)</button>
+        <button data-v="-6.283">−1 rev/s</button><button data-v="-3.1416">−½</button>
+        <button data-v="3.1416">+½</button><button data-v="6.283">+1 rev/s</button>
+        <span class="hint" id="v-rpm"></span></div>
+      <p class="hint">Changes ramp at the profile acceleration (prof_a).</p>
+    </div>
+
+    <div class="panel ctl" id="ctl-position">
+      <h2>Position target</h2>
+      <div class="row"><input type="number" id="pos-num" step="5" value="0"> °
+        <button id="pos-go">Go</button>
+        <button data-step="-90">−90</button><button data-step="-15">−15</button>
+        <button data-step="15">+15</button><button data-step="90">+90</button>
+        <button data-step="360">+1 turn</button></div>
+      <p class="hint">Or click the dial to move there (shortest way). Moves follow a trapezoidal profile (prof_v, prof_a).</p>
+      <h2 style="margin-top:12px">Routine</h2>
+      <textarea id="rt-list" spellcheck="false">0, 90, -90, 180, 0</textarea>
+      <div class="row">Dwell <input type="number" id="rt-dwell" value="500" step="100"> ms
+        <label><input type="checkbox" id="rt-loop"> loop</label>
+        <button id="rt-run">Run</button><button id="rt-stop">Stop routine</button>
+        <span class="hint" id="rt-status"></span></div>
+    </div>
+
+    <div class="panel ctl" id="ctl-haptic">
+      <h2>Haptic presets</h2>
+      <div class="presets">
+        <button data-preset="detent24">24 detents</button>
+        <button data-preset="detent8">8 clicks</button>
+        <button data-preset="spring">Spring</button>
+        <button data-preset="stops">End stops ±135°</button>
+        <button data-preset="free">Free spin</button>
+        <button data-preset="viscous">Viscous</button>
+      </div>
+      <p class="hint">Built-in starting points. Effects add up; fine-tune them in the sidebar and save your own as a preset there. Angles are from your zero.</p>
+    </div>
+
+    <div class="panel ctl show" id="ctl-off">
+      <h2>Getting started</h2>
+      <ol class="hint" style="padding-left:18px;margin:0">
+        <li>Calibrate once (hands off the knob), or use the saved calibration.</li>
+        <li>Pick a mode. Start with Haptic → 24 detents, or Position.</li>
+        <li>STOP, Esc, Space or the BOOT button turns the motor off.</li>
+      </ol>
+    </div>
+    <div class="charts">
+      <div class="panel chart"><h2>Angle (°) <span class="legend" id="lg-angle"></span></h2><div class="cwrap"><canvas id="c-angle"></canvas></div></div>
+      <div class="panel chart"><h2>Velocity (rad/s) <span class="legend" id="lg-vel"></span></h2><div class="cwrap"><canvas id="c-vel"></canvas></div></div>
+      <div class="panel chart"><h2>Current / voltage <span class="legend" id="lg-iq"></span></h2><div class="cwrap"><canvas id="c-iq"></canvas></div></div>
+      <div class="panel chart"><h2>Supply / temp <span class="legend" id="lg-sup"></span></h2><div class="cwrap"><canvas id="c-sup"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- right: parameters -->
+  <div class="col">
+    <div class="panel side-settings">
+      <h2 class="side-title"><span>Settings: <b id="side-tab">–</b></span><span class="hint" style="text-transform:none;letter-spacing:0">Enter to apply</span></h2>
+      <div class="preset-row">
+        <select id="preset-sel"></select>
+        <button id="preset-load">Load</button>
+        <button id="preset-del" title="Delete the selected preset">Delete</button>
+      </div>
+      <div class="preset-row">
+        <button id="preset-save" style="flex:1">Save as preset…</button>
+        <button id="tab-reset" title="Put this tab's settings back to the defaults">Reset to defaults</button>
+      </div>
+      <p class="hint" id="side-note" style="margin:6px 0 0"></p>
+      <div class="params" id="params"></div>
+    </div>
+    <div class="panel fill"><h2>Log</h2><div class="scroll" id="log"></div></div>
+  </div>
+
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const DEG = 180 / Math.PI;
+const FAULTS = {0: "none", 1: "driver nFAULT", 2: "VBUS low", 3: "NTC hot/open", 5: "VBUS high", 6: "watchdog", 7: "calibration failed"};
+const WINDOW = 10; // seconds shown in charts
+
+// ---------- parameters ----------
+// [name, label, unit, step, scale (UI = board * scale), group]
+const PARAMS = [
+  ["Limits"],
+  ["cur_lim", "Current limit", "A", 0.05, 1],
+  ["vel_lim", "Velocity limit", "rad/s", 1, 1],
+  ["phase_r", "Phase resistance", "Ω", 0.01, 1],
+  ["Velocity PID (A per rad/s)"],
+  ["vel_p", "P", "", 0.01, 1],
+  ["vel_i", "I", "", 0.1, 1],
+  ["vel_d", "D", "", 0.001, 1],
+  ["vel_ramp", "Output ramp", "A/s", 50, 1],
+  ["vel_tf", "Velocity filter Tf", "s", 0.001, 1],
+  ["Position (rad/s per rad)"],
+  ["ang_p", "P", "", 1, 1],
+  ["ang_i", "I", "", 0.1, 1],
+  ["ang_d", "D", "", 0.01, 1],
+  ["prof_v", "Profile max velocity", "rad/s", 1, 1],
+  ["prof_a", "Profile acceleration", "rad/s²", 10, 1],
+  ["Haptics"],
+  ["det_n", "Detents per turn", "", 1, 1],
+  ["det_str", "Detent strength", "A", 0.05, 1],
+  ["spr_k", "Spring stiffness", "A/rad", 0.1, 1],
+  ["spr_c", "Spring centre", "°", 5, DEG],
+  ["stop_min", "End stop min", "°", 5, DEG],
+  ["stop_max", "End stop max (off if ≤ min)", "°", 5, DEG],
+  ["stop_k", "End stop stiffness", "A/rad", 0.5, 1],
+  ["damp", "Damping", "A per rad/s", 0.005, 1],
+  ["fric", "Friction compensation", "A", 0.01, 1],
+  ["Other"],
+  ["cal_v", "Calibration voltage", "V", 0.05, 1],
+  ["telem_ms", "Telemetry period", "ms", 5, 1],
+];
+// Firmware startup values (src/main.cpp). "Reset to defaults" uses these.
+const DEFAULTS = {
+  cur_lim: 1, vel_lim: 20, phase_r: 0.5,
+  vel_p: 0.15, vel_i: 1.5, vel_d: 0, vel_ramp: 1000, vel_tf: 0.01,
+  ang_p: 15, ang_i: 0, ang_d: 0, prof_v: 10, prof_a: 60,
+  det_n: 24, det_str: 0, spr_k: 0, spr_c: 0, stop_min: 0, stop_max: 0, stop_k: 3, damp: 0, fric: 0,
+  cal_v: 0.6, telem_ms: 10,
+};
+// Which settings each tab owns. Each tab keeps its own copy of these values and
+// sends them to the board when the tab is activated.
+const TAB_PARAMS = {
+  off: ["cal_v", "telem_ms"],
+  torque: ["cur_lim", "vel_lim", "phase_r"],
+  velocity: ["cur_lim", "vel_lim", "phase_r", "vel_p", "vel_i", "vel_d", "vel_ramp", "vel_tf", "prof_a"],
+  position: ["cur_lim", "vel_lim", "phase_r", "vel_p", "vel_i", "vel_d", "vel_ramp", "vel_tf",
+             "ang_p", "ang_i", "ang_d", "prof_v", "prof_a"],
+  haptic: ["cur_lim", "vel_lim", "phase_r", "vel_tf",
+           "det_n", "det_str", "spr_k", "spr_c", "stop_min", "stop_max", "stop_k", "damp", "fric"],
+};
+// Non-parameter fields remembered per tab (motion targets are not: they restart at 0)
+const TAB_UI = {position: {"pos-num": "0", "rt-list": "0, 90, -90, 180, 0", "rt-dwell": "500", "rt-loop": false}};
+const TAB_NAMES = {off: "Off (general)", torque: "Torque", velocity: "Velocity", position: "Position", haptic: "Haptic"};
+const TAB_NOTES = {
+  off: "Calibration voltage and telemetry rate. These apply to every mode.",
+  torque: "Above the velocity limit only braking torque is applied.",
+  velocity: "Profile acceleration sets how fast the speed target ramps.",
+  position: "Profile → angle loop → velocity PID.",
+  haptic: "Velocity filter Tf also smooths the speed used for damping.",
+};
+
+const boardParams = {};   // what the board last reported (board units)
+const pendingSet = new Map();
+const rows = {};          // name -> {lab, inp, scale, heading}
+const headings = [];      // {el, names}
+let store = {tabs: {}, presets: {}};   // saved on the server in dashboard_settings.json
+let selectedTab = null;
+
+function buildParams() {
+  const el = $("params");
+  let head = null;
+  for (const p of PARAMS) {
+    if (p.length === 1) {
+      const h = document.createElement("h3"); h.textContent = p[0]; el.append(h);
+      head = {el: h, names: []}; headings.push(head); continue;
+    }
+    const [name, label, unit, step, scale] = p;
+    const lab = document.createElement("label");
+    lab.innerHTML = `${label} <small>${unit}</small>`;
+    lab.title = name;
+    const inp = document.createElement("input");
+    inp.type = "number"; inp.step = step;
+    inp.addEventListener("input", () => inp.classList.add("dirty"));
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") applyParam(name); });
+    inp.addEventListener("blur", () => { if (inp.classList.contains("dirty")) applyParam(name); });
+    rows[name] = {lab, inp, scale};
+    head.names.push(name);
+    el.append(lab, inp);
+  }
+}
+
+function tabState(tab) {
+  let t = store.tabs[tab];
+  if (!t) t = store.tabs[tab] = {params: {}, ui: {}};
+  for (const n of TAB_PARAMS[tab]) if (typeof t.params[n] !== "number") t.params[n] = DEFAULTS[n];
+  for (const [k, v] of Object.entries(TAB_UI[tab] || {})) if (t.ui[k] === undefined) t.ui[k] = v;
+  return t;
+}
+
+let saveTimer = null;
+function saveStore() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => post("/state", store), 300);
+}
+
+function fmtParam(name, v) {
+  const sc = rows[name].scale;
+  return +(v * sc).toFixed(sc === 1 ? 4 : 1);
+}
+
+function renderSidebar() {
+  const tab = selectedTab, own = new Set(TAB_PARAMS[tab]), st = tabState(tab);
+  $("side-tab").textContent = TAB_NAMES[tab];
+  $("side-note").textContent = TAB_NOTES[tab];
+  for (const [name, r] of Object.entries(rows)) {
+    const show = own.has(name);
+    r.lab.classList.toggle("hide", !show); r.inp.classList.toggle("hide", !show);
+    if (show && document.activeElement !== r.inp) { r.inp.value = fmtParam(name, st.params[name]); r.inp.classList.remove("dirty"); }
+  }
+  for (const h of headings) h.el.classList.toggle("hide", !h.names.some(n => own.has(n)));
+  const sel = $("preset-sel"), names = Object.keys(store.presets[tab] || {}).sort();
+  sel.innerHTML = names.length ? names.map(n => `<option>${n.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;")}</option>`).join("")
+                               : "<option disabled selected>(no saved presets for this tab)</option>";
+  $("preset-load").disabled = $("preset-del").disabled = !names.length;
+  updateSliderRanges();
+}
+
+function updateSliderRanges() {
+  const st = selectedTab && selectedTab !== "off" ? tabState(selectedTab).params : DEFAULTS;
+  $("tq-slider").min = -st.cur_lim; $("tq-slider").max = st.cur_lim;
+  $("v-slider").min = -st.vel_lim; $("v-slider").max = st.vel_lim;
+}
+
+function sendSet(name, v) {
+  pendingSet.set(name, v);
+  return cmd(`set ${name} ${v.toFixed(6)}`);
+}
+
+function applyParam(name) {
+  const {inp, scale} = rows[name];
+  const v = parseFloat(inp.value);
+  if (!isFinite(v)) return;
+  const bv = v / scale;
+  tabState(selectedTab).params[name] = bv;
+  saveStore();
+  sendSet(name, bv);
+}
+
+// board echo: "P,name,value" (after a set, the value the board accepted)
+function showParam(name, value) {
+  boardParams[name] = value;
+  if (!pendingSet.has(name)) return;           // unsolicited (e.g. "get" after a reconnect)
+  const asked = pendingSet.get(name);
+  pendingSet.delete(name);
+  if (Math.abs(asked - value) > 1e-5 * Math.max(1, Math.abs(asked))) {
+    logLine(`board limited ${name} to ${+value.toFixed(4)} (asked ${+asked.toFixed(4)})`, "warn");
+    for (const tab of Object.keys(TAB_PARAMS))
+      if (tab === selectedTab && TAB_PARAMS[tab].includes(name)) { tabState(tab).params[name] = value; saveStore(); }
+  }
+  const r = rows[name];
+  if (r && selectedTab && TAB_PARAMS[selectedTab].includes(name) && document.activeElement !== r.inp) {
+    r.inp.value = fmtParam(name, tabState(selectedTab).params[name]);
+    r.inp.classList.remove("dirty");
+  }
+  updateSliderRanges();
+}
+
+// send this tab's settings to the board (only the ones that differ)
+async function pushParams(tab) {
+  const st = tabState(tab).params;
+  for (const n of TAB_PARAMS[tab]) {
+    const v = st[n];
+    if (boardParams[n] === undefined || Math.abs(boardParams[n] - v) > 1e-6 * Math.max(1, Math.abs(v)))
+      await sendSet(n, v);
+  }
+}
+
+function captureUI(tab) {
+  const st = tabState(tab);
+  for (const id of Object.keys(TAB_UI[tab] || {})) {
+    const el = $(id);
+    st.ui[id] = el.type === "checkbox" ? el.checked : el.value;
+  }
+}
+function restoreUI(tab) {
+  const st = tabState(tab);
+  for (const [id, v] of Object.entries(st.ui)) {
+    const el = $(id);
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+  }
+}
+
+const MODE_HINTS = {
+  off: "Driver asleep, no coil current. The encoder still streams.",
+  torque: "Constant torque (current) command. With nothing resisting it the knob speeds up to the velocity limit.",
+  velocity: "Closed-loop speed control with the velocity PID.",
+  position: "Closed-loop position control: profile → angle P → velocity PID.",
+  haptic: "Torque computed from the knob's angle and speed: detents, springs, end stops.",
+};
+
+// Show a tab. fromBoard = the board changed mode by itself (stop, fault): just follow it.
+function selectTab(tab, fromBoard) {
+  if (selectedTab && selectedTab !== tab) captureUI(selectedTab);
+  selectedTab = tab;
+  restoreUI(tab);
+  document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === tab));
+  document.querySelectorAll(".ctl").forEach(el => el.classList.toggle("show", el.id === "ctl-" + tab));
+  $("mode-hint").textContent = MODE_HINTS[tab];
+  for (const [sl, num] of [["tq-slider", "tq-num"], ["v-slider", "v-num"]]) { $(sl).value = 0; $(num).value = 0; }
+  $("tq-nm").textContent = "0";
+  renderSidebar();
+  saveStore();
+  if (!fromBoard) activate(tab);
+}
+
+async function activate(tab) {
+  routine = null;
+  if (tab === "off") { cmd("stop"); return; }
+  await pushParams(tab);
+  cmd("mode " + tab);
+}
+
+async function resetTab() {
+  const tab = selectedTab;
+  if (!confirm(`Reset the ${TAB_NAMES[tab]} settings to their defaults?`)) return;
+  store.tabs[tab] = {params: {}, ui: {}};
+  restoreUI(tab); renderSidebar(); saveStore();
+  logLine(`${TAB_NAMES[tab]}: settings reset to defaults`);
+  if (tab === "off" || (latest && latest.mode === tab)) await pushParams(tab);
+}
+
+function savePreset() {
+  const tab = selectedTab;
+  captureUI(tab);
+  const name = (prompt(`Save the current ${TAB_NAMES[tab]} settings as preset:`) || "").trim();
+  if (!name) return;
+  const list = store.presets[tab] = store.presets[tab] || {};
+  if (list[name] && !confirm(`Replace the preset "${name}"?`)) return;
+  list[name] = JSON.parse(JSON.stringify(tabState(tab)));
+  saveStore(); renderSidebar();
+  $("preset-sel").value = name;
+  logLine(`${TAB_NAMES[tab]}: saved preset "${name}"`);
+}
+
+async function loadPreset() {
+  const tab = selectedTab, name = $("preset-sel").value, p = (store.presets[tab] || {})[name];
+  if (!p) return;
+  store.tabs[tab] = JSON.parse(JSON.stringify(p));
+  restoreUI(tab); renderSidebar(); saveStore();
+  $("preset-sel").value = name;
+  logLine(`${TAB_NAMES[tab]}: loaded preset "${name}"`);
+  if (tab === "off" || (latest && latest.mode === tab)) await pushParams(tab);
+}
+
+function deletePreset() {
+  const tab = selectedTab, name = $("preset-sel").value;
+  if (!(store.presets[tab] || {})[name] || !confirm(`Delete the preset "${name}"?`)) return;
+  delete store.presets[tab][name];
+  saveStore(); renderSidebar();
+}
+
+// ---------- server I/O ----------
+function post(path, body) {
+  return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+    .then(r => r.json()).catch(() => ({ok: false}));
+}
+function cmd(line) {
+  return post("/cmd", {line}).then(r => { if (!r.ok) logLine("not sent (board not connected): " + line, "warn"); return r; });
+}
+
+// ---------- state ----------
+let latest = null, connected = false, boardConn = false;
+const buf = [];   // samples within the chart window
+let calibration = null, savedCal = null;
+
+function logLine(text, level = "local") {
+  const el = $("log");
+  const d = document.createElement("div");
+  d.className = level;
+  d.textContent = new Date().toLocaleTimeString() + "  " + text;
+  el.append(d);
+  while (el.childNodes.length > 300) el.firstChild.remove();
+  el.scrollTop = el.scrollHeight;
+}
+
+function handleEvent(e) {
+  if (e.kind === "log") logLine(e.text, e.level);
+  else if (e.kind === "param") showParam(e.name, e.value);
+  else if (e.kind === "cal") { calibration = e.calibration; savedCal = e.saved; showCal(); }
+  else if (e.kind === "conn") { boardConn = e.connected; if (!e.connected) latest = null; }
+  else if (e.kind === "rec") showRec(e.on, e.name, e.path);
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => { connected = true; };
+  es.onerror = () => { connected = false; };
+  es.onmessage = m => {
+    const msg = JSON.parse(m.data);
+    if (msg.kind === "hello") {
+      boardConn = msg.connected;
+      for (const [k, v] of Object.entries(msg.params || {})) boardParams[k] = v;
+      calibration = msg.calibration; savedCal = msg.saved; showCal();
+      showRec(msg.rec, msg.rec_name);
+    } else if (msg.kind === "batch") {
+      for (const e of msg.events) handleEvent(e);
+      for (const s of msg.samples) {
+        if (buf.length && s.t < buf[buf.length - 1].t) buf.length = 0; // board reset
+        buf.push(s);
+        latest = s;
+      }
+      while (buf.length && latest && latest.t - buf[0].t > WINDOW + 1) buf.shift();
+    }
+  };
+}
+
+// ---------- header / status ----------
+function pill(id, text, cls) { const el = $(id); el.textContent = text; el.className = "pill " + (cls || ""); }
+function showCal() {
+  const c = calibration;
+  if (c && c.ok) {
+    $("cal-status").textContent = `Calibrated: zero electrical angle ${c.zero_electric_angle.toFixed(3)} rad, direction ${c.direction > 0 ? "CW" : "CCW"}, pole-pair check ${c.pp_check ? "OK" : "FAILED (check pole pairs)"}.`;
+  } else if (c && !c.ok) {
+    $("cal-status").textContent = "Calibration failed. Check that the rotor can turn freely, then try again (raise cal_v slightly if it did not move).";
+  }
+  $("cal-saved").textContent = savedCal ? `Saved: ${savedCal.zero_electric_angle.toFixed(3)} rad, ${savedCal.direction > 0 ? "CW" : "CCW"} (${savedCal.saved_at || ""}).` : "No saved calibration yet.";
+  $("b-loadcal").disabled = !savedCal;
+}
+function showRec(on, name, path) {
+  $("b-rec").textContent = on ? "■ Stop recording" : "● Record CSV";
+  $("b-rec").classList.toggle("danger", !!on);
+  if (!on && path) logLine("recording saved: " + path);
+  if (on && name) logLine("recording to logs/" + name);
+}
+
+let lastMode = null;
+function updateStatus() {
+  pill("p-conn", connected ? (boardConn ? "board connected" : "no board") : "server offline", connected && boardConn ? "ok" : "bad");
+  const s = latest;
+  if (!s) return;
+  pill("p-mode", "mode " + s.mode, s.mode === "off" ? "" : "ok");
+  pill("p-fault", s.fault ? "fault: " + (FAULTS[s.fault] || s.fault) : "no fault", s.fault ? "bad" : "ok");
+  $("b-clear").style.display = s.fault ? "" : "none";
+  pill("p-cal", s.cal ? "calibrated" : "uncalibrated", s.cal ? "ok" : "warn");
+  pill("p-vbus", `VBUS ${s.vbus.toFixed(2)} V`, s.vbus < 4.5 ? "bad" : s.vbus < 4.7 ? "warn" : "ok");
+  pill("p-temp", `${s.temp.toFixed(1)} °C`, s.temp > 55 ? "bad" : s.temp > 45 ? "warn" : "ok");
+  pill("p-tier", ["", "USB default (1 A cap)", "USB 1.5 A (2 A cap)", "USB 3 A (3 A cap)"][s.tier] || "USB ?", "");
+  pill("p-loop", `loop ${(s.loop_hz / 1000).toFixed(1)} kHz`, s.loop_hz < 2000 ? "warn" : "");
+  const st = s.stat, probs = [];
+  if (!(st & 4)) probs.push("system err"); if (!(st & 2)) probs.push("iface err"); if (!(st & 1)) probs.push("angle invalid");
+  pill("p-enc", "sensor " + (probs.length ? probs.join(", ") : "ok"), probs.length ? "warn" : "ok");
+  if (s.mode !== lastMode) {            // board changed mode (our request, STOP, fault, reset)
+    lastMode = s.mode;
+    if (s.mode !== selectedTab) selectTab(s.mode, true);
+  }
+  const inactive = selectedTab && selectedTab !== "off" && s.mode !== selectedTab;
+  $("mode-banner").hidden = !inactive;
+  if (inactive) $("mode-banner-text").textContent = `${TAB_NAMES[selectedTab]} is not active: the board is in ${s.mode} mode` +
+    (!s.cal ? " (calibrate first)." : s.fault ? ` (fault: ${FAULTS[s.fault] || s.fault}).` : ".");
+  $("r-angle").textContent = `${(s.angle * DEG).toFixed(2)}°`;
+  $("r-turns").textContent = (s.angle / (2 * Math.PI)).toFixed(3);
+  $("r-vel").textContent = `${s.vel.toFixed(2)} rad/s`;
+  $("r-rpm").textContent = `${(s.vel * 60 / (2 * Math.PI)).toFixed(1)} rpm`;
+  $("r-iq").textContent = `${s.iq.toFixed(3)} A`;
+  $("r-uq").textContent = `${s.uq.toFixed(3)} V`;
+  $("v-rpm").textContent = `${(s.sp_vel * 60 / (2 * Math.PI)).toFixed(0)} rpm setpoint`;
+  const raw = $("raw");
+  raw.innerHTML = "";
+  for (const [k, v] of Object.entries(s)) {
+    const a = document.createElement("span"); a.textContent = k;
+    const b = document.createElement("span"); b.textContent = typeof v === "number" ? +v.toFixed(4) : v;
+    raw.append(a, b);
+  }
+}
+
+// ---------- dial ----------
+const dial = $("dial"), dctx = dial.getContext("2d");
+function drawDial() {
+  const W = dial.width, c = W / 2, R = W * 0.42, ctx = dctx;
+  ctx.clearRect(0, 0, W, W);
+  ctx.save(); ctx.translate(c, c);
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, 2 * Math.PI); ctx.fillStyle = "#161b21"; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = "#2b323b"; ctx.stroke();
+  const at = a => [Math.sin(a), -Math.cos(a)];   // 0 at top, clockwise positive
+  for (let i = 0; i < 360; i += 10) {
+    const [x, y] = at(i / DEG), r0 = i % 90 === 0 ? R * 0.86 : i % 30 === 0 ? R * 0.9 : R * 0.94;
+    ctx.beginPath(); ctx.moveTo(x * r0, y * r0); ctx.lineTo(x * R, y * R);
+    ctx.strokeStyle = i % 90 === 0 ? "#6b7682" : "#3a434e"; ctx.lineWidth = i % 90 === 0 ? 3 : 2; ctx.stroke();
+  }
+  ctx.fillStyle = "#6b7682"; ctx.font = `${W * 0.035}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const d of [0, 90, 180, 270]) { const [x, y] = at(d / DEG); ctx.fillText(d === 270 ? "-90" : d === 180 ? "180" : d, x * R * 0.76, y * R * 0.76); }
+  const s = latest;
+  if (s) {
+    const hap = s.mode === "haptic";
+    if (hap && boardParams.det_n >= 1 && boardParams.det_str > 0) {     // detent marks
+      const n = Math.round(boardParams.det_n);
+      for (let i = 0; i < n; i++) {
+        const a = i * 2 * Math.PI / n, [x, y] = at(a);
+        ctx.beginPath(); ctx.arc(x * R * 1.06, y * R * 1.06, W * 0.006, 0, 2 * Math.PI); ctx.fillStyle = "#4c9aff"; ctx.fill();
+      }
+    }
+    if (hap && boardParams.stop_max > boardParams.stop_min) {            // end stops: blocked arc
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 1.06, boardParams.stop_max - Math.PI / 2, boardParams.stop_min - Math.PI / 2 + 2 * Math.PI);
+      ctx.strokeStyle = "rgba(255,107,107,.45)"; ctx.lineWidth = W * 0.02; ctx.stroke();
+    }
+    if (s.mode === "position") {                                // target + setpoint
+      needle(at(s.target), R * 0.95, "#ffa94d", 3, [10, 8]);
+      needle(at(s.sp_pos), R * 0.8, "#ffd43b", 3);
+    }
+    if (hap && boardParams.spr_k > 0) needle(at(boardParams.spr_c), R * 0.95, "#51cf66", 3, [6, 6]);
+    needle(at(s.angle), R * 0.9, s.mode === "off" ? "#8b949e" : "#4c9aff", 9);
+    ctx.beginPath(); ctx.arc(0, 0, W * 0.025, 0, 2 * Math.PI); ctx.fillStyle = "#e6e9ed"; ctx.fill();
+    ctx.fillStyle = "#e6e9ed"; ctx.font = `600 ${W * 0.075}px system-ui`;
+    const a = ((s.angle * DEG) % 360 + 360) % 360;
+    ctx.fillText(`${a.toFixed(1)}°`, 0, R * 0.42);
+  }
+  ctx.restore();
+  function needle([x, y], len, color, width, dash) {
+    ctx.beginPath(); ctx.setLineDash(dash || []); ctx.moveTo(0, 0); ctx.lineTo(x * len, y * len);
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+dial.addEventListener("click", ev => {
+  if (!latest || latest.mode !== "position") { logLine("click the dial in Position mode to set a target"); return; }
+  const r = dial.getBoundingClientRect();
+  const x = ev.clientX - r.left - r.width / 2, y = ev.clientY - r.top - r.height / 2;
+  const clicked = Math.atan2(x, -y);
+  let d = clicked - latest.angle;
+  d = ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  setPosition(latest.angle + d);
+});
+
+// ---------- charts ----------
+function axisLabel(v, range) {
+  const dec = Math.max(0, Math.min(4, 2 - Math.floor(Math.log10(range || 1))));
+  const t = v.toFixed(dec);
+  return /^-?0\.?0*$/.test(t) ? "0" : t;
+}
+class Chart {
+  constructor(canvas, legend, series) {
+    this.c = canvas; this.ctx = canvas.getContext("2d"); this.series = series;
+    legend.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join("");
+  }
+  draw(data) {
+    const dpr = window.devicePixelRatio || 1, c = this.c;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+    const ctx = this.ctx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    if (!data.length) return;
+    const t1 = data[data.length - 1].t, t0 = t1 - WINDOW;
+    const L = 46, Rm = 8, T = 6, B = 18, pw = w - L - Rm, ph = h - T - B;
+    for (const axis of [0, 1]) {
+      const ser = this.series.filter(s => (s.axis || 0) === axis);
+      if (!ser.length) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (const d of data) if (d.t >= t0) for (const s of ser) { const v = s.get(d); if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+      if (!isFinite(lo)) continue;
+      if (ser[0].min !== undefined) lo = Math.min(lo, ser[0].min);
+      if (ser[0].max !== undefined) hi = Math.max(hi, ser[0].max);
+      if (hi - lo < (ser[0].span || 1e-3)) { const m = (hi + lo) / 2, sp = ser[0].span || 1e-3; lo = m - sp / 2; hi = m + sp / 2; }
+      const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+      const Y = v => T + ph - (v - lo) / (hi - lo) * ph, X = t => L + (t - t0) / WINDOW * pw;
+      if (axis === 0) {
+        ctx.strokeStyle = "#232a32"; ctx.fillStyle = "#6b7682"; ctx.font = "11px system-ui"; ctx.lineWidth = 1;
+        ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        for (let i = 0; i <= 4; i++) {
+          const v = lo + (hi - lo) * i / 4, y = Y(v);
+          ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(w - Rm, y); ctx.stroke();
+          ctx.fillText(axisLabel(v, hi - lo), L - 4, y);
+        }
+        ctx.textAlign = "center"; ctx.textBaseline = "top";
+        for (let s = Math.ceil(t0); s <= t1; s++) ctx.fillText(`${(s - t1).toFixed(0)}s`, X(s), h - B + 4);
+      } else {
+        ctx.fillStyle = ser[0].color; ctx.font = "11px system-ui"; ctx.textAlign = "right"; ctx.textBaseline = "top";
+        ctx.fillText(axisLabel(hi, hi - lo), w - Rm, T); ctx.textBaseline = "bottom"; ctx.fillText(axisLabel(lo, hi - lo), w - Rm, h - B);
+      }
+      for (const s of ser) {
+        ctx.beginPath(); ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.5; ctx.setLineDash(s.dash || []);
+        let pen = false;
+        for (const d of data) {
+          if (d.t < t0) continue;
+          const v = s.get(d);
+          if (!isFinite(v)) { pen = false; continue; }
+          if (pen) ctx.lineTo(X(d.t), Y(v)); else { ctx.moveTo(X(d.t), Y(v)); pen = true; }
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (ser[0].limit) { ctx.strokeStyle = "rgba(255,107,107,.6)"; ctx.setLineDash([4, 4]); const y = Y(ser[0].limit); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(w - Rm, y); ctx.stroke(); ctx.setLineDash([]); }
+    }
+  }
+}
+const charts = [
+  new Chart($("c-angle"), $("lg-angle"), [
+    {label: "angle", color: "#4c9aff", get: d => d.angle * DEG, span: 5, width: 2},
+    {label: "setpoint", color: "#ffd43b", get: d => d.mode === "position" ? d.sp_pos * DEG : NaN, dash: [5, 4]},
+    {label: "target", color: "#ffa94d", get: d => d.mode === "position" ? d.target * DEG : NaN, dash: [2, 3]},
+  ]),
+  new Chart($("c-vel"), $("lg-vel"), [
+    {label: "velocity", color: "#4c9aff", get: d => d.vel, span: 1, width: 2},
+    {label: "setpoint", color: "#ffd43b", get: d => (d.mode === "velocity" || d.mode === "position") ? d.sp_vel : NaN, dash: [5, 4]},
+  ]),
+  new Chart($("c-iq"), $("lg-iq"), [
+    {label: "current q (A)", color: "#ff6b6b", get: d => d.iq, span: 0.2, width: 2},
+    {label: "voltage q (V, right)", color: "#b197fc", get: d => d.uq, axis: 1, span: 0.2},
+  ]),
+  new Chart($("c-sup"), $("lg-sup"), [
+    {label: "VBUS min (V)", color: "#51cf66", get: d => d.vbus, span: 0.4, limit: 4.4, min: 4.3},
+    {label: "temperature (°C, right)", color: "#ffa94d", get: d => d.temp, axis: 1, span: 4},
+  ]),
+];
+
+// ---------- controls ----------
+document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => selectTab(b.dataset.mode, false)));
+$("b-activate").addEventListener("click", () => activate(selectedTab));
+$("preset-save").addEventListener("click", savePreset);
+$("preset-load").addEventListener("click", loadPreset);
+$("preset-del").addEventListener("click", deletePreset);
+$("tab-reset").addEventListener("click", resetTab);
+for (const id of Object.keys(TAB_UI.position))
+  $(id).addEventListener("change", () => { if (selectedTab === "position") { captureUI("position"); saveStore(); } });
+$("stop").addEventListener("click", stopAll);
+function stopAll() { routine = null; cmd("stop"); }
+document.addEventListener("keydown", e => {
+  const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
+  if (e.key === "Escape" || (e.key === " " && !typing)) { e.preventDefault(); stopAll(); }
+});
+$("b-clear").addEventListener("click", () => cmd("clear"));
+$("b-cal").addEventListener("click", () => {
+  if (confirm("Calibration turns the knob about 45° back and forth for a few seconds. Keep hands off. Start?")) cmd("cal");
+});
+$("b-loadcal").addEventListener("click", () => post("/loadcal", {}));
+$("b-zero").addEventListener("click", () => cmd("zero"));
+$("b-rec").addEventListener("click", () => post("/record", {on: !$("b-rec").classList.contains("danger")}));
+
+// throttle target updates from sliders to ~30 Hz
+let pendingT = null, tTimer = null;
+function sendTarget(v) {
+  pendingT = v;
+  if (tTimer) return;
+  tTimer = setTimeout(() => { tTimer = null; if (pendingT !== null) cmd(`t ${pendingT.toFixed(5)}`); pendingT = null; }, 33);
+}
+function linkSlider(slider, num, onval) {
+  slider.addEventListener("input", () => { num.value = slider.value; onval(+slider.value); });
+  num.addEventListener("change", () => { slider.value = num.value; onval(+num.value); });
+}
+linkSlider($("tq-slider"), $("tq-num"), v => { $("tq-nm").textContent = (v * 18.3).toFixed(1); sendTarget(v); });
+$("tq-zero").addEventListener("click", () => { $("tq-slider").value = 0; $("tq-num").value = 0; $("tq-nm").textContent = "0"; sendTarget(0); });
+linkSlider($("v-slider"), $("v-num"), sendTarget);
+$("v-zero").addEventListener("click", () => setVel(0));
+document.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => setVel(+b.dataset.v)));
+function setVel(v) { $("v-slider").value = v; $("v-num").value = v; sendTarget(v); }
+
+function setPosition(rad) { $("pos-num").value = (rad * DEG).toFixed(1); cmd(`t ${rad.toFixed(5)}`); }
+$("pos-go").addEventListener("click", () => setPosition(+$("pos-num").value / DEG));
+$("pos-num").addEventListener("keydown", e => { if (e.key === "Enter") setPosition(+$("pos-num").value / DEG); });
+document.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => {
+  const base = latest && latest.mode === "position" ? latest.target : 0;
+  setPosition(base + (+b.dataset.step) / DEG);
+}));
+
+// routine: visit a list of angles, waiting for each to settle, then dwell
+let routine = null;
+$("rt-run").addEventListener("click", () => {
+  if (!latest || latest.mode !== "position") { logLine("switch to Position mode first", "warn"); return; }
+  const pts = $("rt-list").value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(isFinite);
+  if (!pts.length) return;
+  routine = {pts, i: -1, phase: "next", t: 0, dwell: Math.max(0, +$("rt-dwell").value || 0), loop: $("rt-loop").checked};
+});
+$("rt-stop").addEventListener("click", () => { routine = null; $("rt-status").textContent = "stopped"; });
+function stepRoutine() {
+  if (!routine) return;
+  const s = latest, now = performance.now();
+  if (!s || s.mode !== "position") { routine = null; $("rt-status").textContent = "stopped (left position mode)"; return; }
+  const r = routine;
+  if (r.phase === "next") {
+    r.i++;
+    if (r.i >= r.pts.length) { if (r.loop) r.i = 0; else { routine = null; $("rt-status").textContent = "done"; return; } }
+    setPosition(r.pts[r.i] / DEG);
+    r.phase = "move"; r.t = now;
+  } else if (r.phase === "move") {
+    const settled = Math.abs(s.angle * DEG - r.pts[r.i]) < 1.5 && Math.abs(s.vel) < 0.3 && Math.abs(s.sp_vel) < 1e-3;
+    if (settled || now - r.t > 8000) { r.phase = "dwell"; r.t = now; if (!settled) logLine(`routine: ${r.pts[r.i]}° not reached within 8 s, moving on`, "warn"); }
+  } else if (r.phase === "dwell" && now - r.t >= r.dwell) r.phase = "next";
+  if (routine) $("rt-status").textContent = `step ${r.i + 1}/${r.pts.length}: ${r.pts[r.i]}° (${r.phase})`;
+}
+
+// haptic presets (board units: A, A/rad, rad)
+const PRESETS = {
+  detent24: {det_n: 24, det_str: 0.4, spr_k: 0, stop_min: 0, stop_max: 0, damp: 0.01, fric: 0},
+  detent8:  {det_n: 8, det_str: 0.6, spr_k: 0, stop_min: 0, stop_max: 0, damp: 0.01, fric: 0},
+  spring:   {det_str: 0, spr_k: 1.5, spr_c: 0, stop_min: 0, stop_max: 0, damp: 0.02, fric: 0},
+  stops:    {det_n: 24, det_str: 0.3, spr_k: 0, stop_min: -2.35619, stop_max: 2.35619, stop_k: 4, damp: 0.01, fric: 0},
+  free:     {det_str: 0, spr_k: 0, stop_min: 0, stop_max: 0, damp: 0, fric: 0.05},
+  viscous:  {det_str: 0, spr_k: 0, stop_min: 0, stop_max: 0, damp: 0.08, fric: 0},
+};
+document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", async () => {
+  Object.assign(tabState("haptic").params, PRESETS[b.dataset.preset]);
+  renderSidebar(); saveStore();
+  await pushParams("haptic");
+  if (!latest || latest.mode !== "haptic") cmd("mode haptic");
+  logLine("built-in preset: " + b.textContent);
+}));
+
+// ---------- main loop ----------
+function frame() {
+  updateStatus();
+  stepRoutine();
+  drawDial();
+  for (const c of charts) c.draw(buf);
+  requestAnimationFrame(frame);
+}
+buildParams();
+fetch("/state").then(r => r.json()).catch(() => ({})).then(saved => {
+  if (saved && saved.tabs) store = {tabs: saved.tabs, presets: saved.presets || {}};
+  selectTab("off", true);
+  connect();
+  requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>

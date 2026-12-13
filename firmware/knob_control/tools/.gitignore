@@ -1,0 +1,4 @@
+logs/
+__pycache__/
+knob_calibration.json
+dashboard_settings.json
